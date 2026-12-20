@@ -1,0 +1,523 @@
+name: Build DuoTube
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate project files
+        run: |
+          cat > '.gitignore' <<'__END__'
+          build/
+          .gradle/
+          local.properties
+          __END__
+          mkdir -p 'app'
+          cat > 'app/build.gradle' <<'__END__'
+          plugins { id 'com.android.application' }
+
+          android {
+              namespace 'app.duotube'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'app.duotube'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          dependencies {
+              implementation 'androidx.window:window:1.3.0'
+              implementation 'androidx.window:window-java:1.3.0'
+              implementation 'androidx.webkit:webkit:1.11.0'
+              implementation 'androidx.core:core:1.13.1'
+          }
+          __END__
+          mkdir -p 'app/src/main'
+          cat > 'app/src/main/AndroidManifest.xml' <<'__END__'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application
+                  android:label="DuoTube"
+                  android:icon="@drawable/ic_launcher"
+                  android:allowBackup="true"
+                  android:usesCleartextTraffic="false">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:resizeableActivity="true"
+                      android:windowSoftInputMode="adjustResize"
+                      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density|uiMode"
+                      android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          __END__
+          mkdir -p 'app/src/main/assets'
+          cat > 'app/src/main/assets/index.html' <<'__END__'
+          <!DOCTYPE html>
+          <html lang="en"><head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+          <meta name="color-scheme" content="dark">
+          <meta name="referrer" content="strict-origin-when-cross-origin">
+          <title>DuoTube</title>
+          <style>
+          :root{--bg:#0f0f12;--pane:#17171c;--line:#2a2a33;--fg:#f1f1f4;--mut:#9a9aa8;--acc:#ff4e45}
+          *{box-sizing:border-box}
+          html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
+          button,input{font:inherit;color:inherit}
+          button{background:#25252d;border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+          button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+          .app{display:grid;height:100%;grid-template-columns:1fr;grid-template-rows:minmax(0,38%) minmax(0,1fr)}
+          #video{position:relative;background:#000;min-width:0;min-height:0}
+          #player{position:absolute;inset:0;width:100%;height:100%;border:0}
+          #ph{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);pointer-events:none;text-align:center;padding:16px}
+          #side{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--pane)}
+          .bar{display:flex;gap:8px;padding:10px}
+          .bar input{flex:1;min-width:0;background:#0f0f12;border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+          #warn{padding:0 10px 8px;color:#ffb4a8;font-size:13px}
+          .tabs{display:flex;gap:6px;padding:0 10px 8px;overflow-x:auto}
+          .tabs button{white-space:nowrap}
+          #list{flex:1;overflow-y:auto;padding:0 10px 10px}
+          .row{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}
+          .row img{width:120px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000;flex:none}
+          .meta{flex:1;min-width:0}
+          .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+          .c{color:var(--mut);font-size:13px;margin-top:2px}
+          .msg{color:var(--mut);padding:16px 0}
+          .desc{white-space:pre-wrap;overflow-wrap:anywhere;color:#d6d6de}
+          .cm{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+          .foot{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);flex-wrap:wrap}
+          @media (horizontal-viewport-segments:2){
+           .app{grid-template-rows:1fr;grid-template-columns:env(viewport-segment-width 0 0) calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0)) env(viewport-segment-width 1 0)}
+           #video{grid-column:1;grid-row:1}#side{grid-column:3;grid-row:1}
+           .swap #video{grid-column:3}.swap #side{grid-column:1}
+          }
+          @media (vertical-viewport-segments:2){
+           .app{grid-template-columns:1fr;grid-template-rows:env(viewport-segment-height 0 0) calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0)) env(viewport-segment-height 0 1)}
+           #video{grid-row:1}#side{grid-row:3}
+           .swap #video{grid-row:3}.swap #side{grid-row:1}
+          }
+          .app.nf-v{grid-template-rows:1fr;grid-template-columns:var(--a) var(--g) 1fr}
+          .app.nf-v #video{grid-column:1;grid-row:1}.app.nf-v #side{grid-column:3;grid-row:1}
+          .app.nf-v.swap #video{grid-column:3}.app.nf-v.swap #side{grid-column:1}
+          .app.nf-h{grid-template-columns:1fr;grid-template-rows:var(--a) var(--g) 1fr}
+          .app.nf-h #video{grid-row:1;grid-column:1}.app.nf-h #side{grid-row:3;grid-column:1}
+          .app.nf-h.swap #video{grid-row:3}.app.nf-h.swap #side{grid-row:1}
+          dialog{background:var(--pane);color:var(--fg);border:1px solid var(--line);border-radius:12px;width:min(90vw,420px)}
+          dialog::backdrop{background:#0008}
+          dialog input{width:100%;margin:10px 0;background:#0f0f12;border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+          .kb{display:flex;gap:8px;justify-content:flex-end}
+          .app.sim{grid-template-columns:1fr 12px 1fr;grid-template-rows:1fr}
+          .sim #video{grid-column:1;grid-row:1}.sim #side{grid-column:3;grid-row:1}
+          .sim.swap #video{grid-column:3}.sim.swap #side{grid-column:1}
+          </style></head>
+          <body>
+          <div class="app" id="app">
+           <div id="video"><div id="player"></div><div id="ph">Search or paste a YouTube link</div></div>
+           <div id="side">
+            <div class="bar"><input id="q" placeholder="Search or paste link" enterkeyhint="search" autocomplete="off"><button id="go">Go</button></div>
+            <div id="warn" hidden></div>
+            <div class="tabs" id="tabs"></div>
+            <div id="list"></div>
+            <div class="foot"><button id="swap">Swap screens</button><button id="sim">Simulate dual</button><button id="keyb">API key</button></div>
+           </div>
+          </div>
+          <dialog id="kd"><div>YouTube Data API v3 key (stored on this device only)</div><input id="ki" autocomplete="off"><div class="kb"><button id="kc">Cancel</button><button id="ks" class="on">Save</button></div></dialog>
+          <script src="https://www.youtube.com/iframe_api"></script>
+          <script>
+          const $=s=>document.querySelector(s);
+          const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+          let key=ls.get('key',''),queue=ls.get('queue',[]),hist=ls.get('hist',[]),cur=null,tab='search',results=[],det={},player,ready=false;
+          const tabsEl=$('#tabs'),list=$('#list');
+          const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+          const parseId=s=>{s=s.trim();const m=s.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/);return m?m[1]:/^[\w-]{11}$/.test(s)?s:null};
+          async function api(path,p){
+           const r=await fetch('https://www.googleapis.com/youtube/v3/'+path+'?'+new URLSearchParams({...p,key}));
+           const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);return j}
+          window.onYouTubeIframeAPIReady=()=>{player=new YT.Player('player',{host:'https://www.youtube-nocookie.com',playerVars:{autoplay:1,rel:0,playsinline:1,fs:0},
+           events:{onReady:()=>{ready=true;if(cur)player.loadVideoById(cur.id)},onStateChange:e=>{if(e.data===0)next()}}})};
+          function play(it){
+           cur=it;$('#ph').hidden=true;
+           hist=[it,...hist.filter(h=>h.id!==it.id)].slice(0,50);ls.set('hist',hist);
+           if(ready)player.loadVideoById(it.id);
+           if(tab==='details')loadDetails();else render()}
+          function next(){const n=queue.shift();ls.set('queue',queue);if(n)play(n);else render()}
+          async function search(q){
+           const id=parseId(q);if(id)return play({id,title:'Video '+id,ch:''});
+           if(!key){tab='search';results=[];render();list.prepend(el('div','msg','Search needs a YouTube Data API v3 key (API key button). Pasting a link works without one.'));return}
+           tab='search';list.replaceChildren(el('div','msg','Searching...'));
+           try{const j=await api('search',{part:'snippet',type:'video',maxResults:25,q});
+            results=j.items.map(i=>({id:i.id.videoId,title:i.snippet.title,ch:i.snippet.channelTitle}));render()}
+           catch(e){list.replaceChildren(el('div','msg','Error: '+e.message))}}
+          async function loadDetails(){
+           if(!cur)return render();
+           if(!key||det.id===cur.id)return render();
+           det={id:cur.id,desc:'Loading...',comments:[]};render();
+           try{const v=await api('videos',{part:'snippet',id:cur.id});const s=v.items[0]?.snippet;
+            if(s){cur.title=s.title;cur.ch=s.channelTitle}det.desc=s?.description||''}catch(e){det.desc=e.message}
+           try{const c=await api('commentThreads',{part:'snippet',videoId:cur.id,maxResults:20,order:'relevance',textFormat:'plainText'});
+            det.comments=c.items.map(x=>x.snippet.topLevelComment.snippet)}catch{det.comments=[]}
+           if(tab==='details')render()}
+          function row(it,i){
+           const r=el('div','row'),im=el('img');im.src='https://i.ytimg.com/vi/'+it.id+'/mqdefault.jpg';im.alt='';im.loading='lazy';
+           const m=el('div','meta');m.append(el('div','t',it.title),el('div','c',it.ch));
+           const b=el('button',null,tab==='queue'?'Remove':'+ Queue');
+           b.onclick=e=>{e.stopPropagation();
+            if(tab==='queue'){queue.splice(i,1)}else if(!queue.some(q=>q.id===it.id)){queue.push(it)}
+            ls.set('queue',queue);render()};
+           r.onclick=()=>{if(tab==='queue'){queue.splice(i,1);ls.set('queue',queue)}play(it)};
+           r.append(im,m,b);return r}
+          function render(){
+           tabsEl.replaceChildren();
+           for(const [k,l] of [['search','Search'],['details','Details'],['queue','Queue ('+queue.length+')'],['hist','History']]){
+            const b=el('button',k===tab?'on':'',l);b.onclick=()=>{tab=k;k==='details'?loadDetails():render()};tabsEl.append(b)}
+           list.replaceChildren();
+           if(tab==='details'){
+            if(!cur)return list.append(el('div','msg','Nothing playing.'));
+            list.append(el('h3',null,cur.title),el('div','c',cur.ch));
+            if(!key)return list.append(el('div','msg','Details and comments need an API key.'));
+            list.append(el('p','desc',(det.desc||'').slice(0,1500)));
+            det.comments?.forEach(c=>{const d=el('div','cm');d.append(el('b',null,c.authorDisplayName),el('div',null,c.textDisplay));list.append(d)});return}
+           const items=tab==='search'?results:tab==='queue'?queue:hist;
+           if(!items.length)list.append(el('div','msg',tab==='search'?'No results yet.':tab==='queue'?'Queue is empty. The next item plays when a video ends.':'No history yet.'));
+           items.forEach((it,i)=>list.append(row(it,i)))}
+          $('#go').onclick=()=>{const v=$('#q').value.trim();if(v)search(v)};
+          $('#q').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
+          $('#swap').onclick=()=>$('#app').classList.toggle('swap');
+          $('#sim').onclick=()=>$('#app').classList.toggle('sim');
+          $('#keyb').onclick=()=>{$('#ki').value=key;$('#kd').showModal()};
+          $('#kc').onclick=()=>$('#kd').close();
+          $('#ks').onclick=()=>{key=$('#ki').value.trim();ls.set('key',key);$('#kd').close()};
+          window.setFold=f=>{const a=$('#app');a.classList.remove('nf-v','nf-h');if(!f)return;const v=f.o==='v';
+           a.style.setProperty('--a',(v?f.l:f.t)+'px');a.style.setProperty('--g',(v?f.r-f.l:f.b-f.t)+'px');a.classList.add(v?'nf-v':'nf-h')};
+          if(!/^https?:$/.test(location.protocol)){const w=$('#warn');w.hidden=false;w.textContent='Opened as a local file: YouTube refuses playback (error 153). Host this page over https, e.g. GitHub Pages, or use the APK.'}
+          render();
+          </script>
+          </body></html>
+          __END__
+          mkdir -p 'app/src/main/java/app/duotube'
+          cat > 'app/src/main/java/app/duotube/MainActivity.java' <<'__END__'
+          package app.duotube;
+
+          import android.annotation.SuppressLint;
+          import android.app.Activity;
+          import android.graphics.Rect;
+          import android.os.Bundle;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebResourceResponse;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          import androidx.core.content.ContextCompat;
+          import androidx.core.util.Consumer;
+          import androidx.webkit.WebViewAssetLoader;
+          import androidx.window.java.layout.WindowInfoTrackerCallbackAdapter;
+          import androidx.window.layout.DisplayFeature;
+          import androidx.window.layout.FoldingFeature;
+          import androidx.window.layout.WindowInfoTracker;
+          import androidx.window.layout.WindowLayoutInfo;
+
+          public class MainActivity extends Activity {
+              private WebView web;
+              private WindowInfoTrackerCallbackAdapter tracker;
+              private FoldingFeature fold;
+              private final Consumer<WindowLayoutInfo> listener = this::onLayout;
+
+              @SuppressLint("SetJavaScriptEnabled")
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  web = new WebView(this);
+                  web.setBackgroundColor(0xFF0F0F12);
+                  setContentView(web);
+
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+
+                  final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+                          .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                          .build();
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                          return loader.shouldInterceptRequest(r.getUrl());
+                      }
+
+                      @Override
+                      public void onPageFinished(WebView v, String url) {
+                          pushFold();
+                      }
+                  });
+                  web.setWebChromeClient(new WebChromeClient());
+                  web.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) -> pushFold());
+                  web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+
+                  tracker = new WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this));
+              }
+
+              @Override
+              protected void onStart() {
+                  super.onStart();
+                  tracker.addWindowLayoutInfoListener(this, ContextCompat.getMainExecutor(this), listener);
+              }
+
+              @Override
+              protected void onStop() {
+                  super.onStop();
+                  tracker.removeWindowLayoutInfoListener(listener);
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (web.canGoBack()) web.goBack();
+                  else super.onBackPressed();
+              }
+
+              private void onLayout(WindowLayoutInfo info) {
+                  fold = null;
+                  for (DisplayFeature f : info.getDisplayFeatures()) {
+                      if (f instanceof FoldingFeature && ((FoldingFeature) f).isSeparating()) {
+                          fold = (FoldingFeature) f;
+                          break;
+                      }
+                  }
+                  pushFold();
+              }
+
+              private void pushFold() {
+                  String js = "window.setFold&&window.setFold(null)";
+                  if (fold != null) {
+                      int[] loc = new int[2];
+                      web.getLocationInWindow(loc);
+                      float d = getResources().getDisplayMetrics().density;
+                      Rect b = fold.getBounds();
+                      if (fold.getOrientation() == FoldingFeature.Orientation.VERTICAL) {
+                          js = "window.setFold&&window.setFold({o:'v',l:" + Math.round((b.left - loc[0]) / d)
+                                  + ",r:" + Math.round((b.right - loc[0]) / d) + "})";
+                      } else {
+                          js = "window.setFold&&window.setFold({o:'h',t:" + Math.round((b.top - loc[1]) / d)
+                                  + ",b:" + Math.round((b.bottom - loc[1]) / d) + "})";
+                      }
+                  }
+                  web.evaluateJavascript(js, null);
+              }
+          }
+          __END__
+          mkdir -p 'app/src/main/res/drawable'
+          cat > 'app/src/main/res/drawable/ic_launcher.xml' <<'__END__'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#FF4E45"
+                  android:pathData="M30,18h48a12,12 0 0 1 12,12v48a12,12 0 0 1 -12,12h-48a12,12 0 0 1 -12,-12v-48a12,12 0 0 1 12,-12z" />
+              <path android:fillColor="#FFFFFF" android:pathData="M44,36L74,54L44,72Z" />
+          </vector>
+          __END__
+          cat > 'build.gradle' <<'__END__'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          __END__
+          cat > 'gradle.properties' <<'__END__'
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx2g
+          __END__
+          cat > 'settings.gradle' <<'__END__'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = 'DuoTube'
+          include ':app'
+          __END__
+          mkdir -p 'site'
+          cat > 'site/index.html' <<'__END__'
+          <!DOCTYPE html>
+          <html lang="en"><head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+          <meta name="color-scheme" content="dark">
+          <meta name="referrer" content="strict-origin-when-cross-origin">
+          <title>DuoTube</title>
+          <style>
+          :root{--bg:#0f0f12;--pane:#17171c;--line:#2a2a33;--fg:#f1f1f4;--mut:#9a9aa8;--acc:#ff4e45}
+          *{box-sizing:border-box}
+          html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
+          button,input{font:inherit;color:inherit}
+          button{background:#25252d;border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+          button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+          .app{display:grid;height:100%;grid-template-columns:1fr;grid-template-rows:minmax(0,38%) minmax(0,1fr)}
+          #video{position:relative;background:#000;min-width:0;min-height:0}
+          #player{position:absolute;inset:0;width:100%;height:100%;border:0}
+          #ph{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);pointer-events:none;text-align:center;padding:16px}
+          #side{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--pane)}
+          .bar{display:flex;gap:8px;padding:10px}
+          .bar input{flex:1;min-width:0;background:#0f0f12;border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+          #warn{padding:0 10px 8px;color:#ffb4a8;font-size:13px}
+          .tabs{display:flex;gap:6px;padding:0 10px 8px;overflow-x:auto}
+          .tabs button{white-space:nowrap}
+          #list{flex:1;overflow-y:auto;padding:0 10px 10px}
+          .row{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}
+          .row img{width:120px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000;flex:none}
+          .meta{flex:1;min-width:0}
+          .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+          .c{color:var(--mut);font-size:13px;margin-top:2px}
+          .msg{color:var(--mut);padding:16px 0}
+          .desc{white-space:pre-wrap;overflow-wrap:anywhere;color:#d6d6de}
+          .cm{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+          .foot{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);flex-wrap:wrap}
+          @media (horizontal-viewport-segments:2){
+           .app{grid-template-rows:1fr;grid-template-columns:env(viewport-segment-width 0 0) calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0)) env(viewport-segment-width 1 0)}
+           #video{grid-column:1;grid-row:1}#side{grid-column:3;grid-row:1}
+           .swap #video{grid-column:3}.swap #side{grid-column:1}
+          }
+          @media (vertical-viewport-segments:2){
+           .app{grid-template-columns:1fr;grid-template-rows:env(viewport-segment-height 0 0) calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0)) env(viewport-segment-height 0 1)}
+           #video{grid-row:1}#side{grid-row:3}
+           .swap #video{grid-row:3}.swap #side{grid-row:1}
+          }
+          .app.nf-v{grid-template-rows:1fr;grid-template-columns:var(--a) var(--g) 1fr}
+          .app.nf-v #video{grid-column:1;grid-row:1}.app.nf-v #side{grid-column:3;grid-row:1}
+          .app.nf-v.swap #video{grid-column:3}.app.nf-v.swap #side{grid-column:1}
+          .app.nf-h{grid-template-columns:1fr;grid-template-rows:var(--a) var(--g) 1fr}
+          .app.nf-h #video{grid-row:1;grid-column:1}.app.nf-h #side{grid-row:3;grid-column:1}
+          .app.nf-h.swap #video{grid-row:3}.app.nf-h.swap #side{grid-row:1}
+          dialog{background:var(--pane);color:var(--fg);border:1px solid var(--line);border-radius:12px;width:min(90vw,420px)}
+          dialog::backdrop{background:#0008}
+          dialog input{width:100%;margin:10px 0;background:#0f0f12;border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+          .kb{display:flex;gap:8px;justify-content:flex-end}
+          .app.sim{grid-template-columns:1fr 12px 1fr;grid-template-rows:1fr}
+          .sim #video{grid-column:1;grid-row:1}.sim #side{grid-column:3;grid-row:1}
+          .sim.swap #video{grid-column:3}.sim.swap #side{grid-column:1}
+          </style></head>
+          <body>
+          <div class="app" id="app">
+           <div id="video"><div id="player"></div><div id="ph">Search or paste a YouTube link</div></div>
+           <div id="side">
+            <div class="bar"><input id="q" placeholder="Search or paste link" enterkeyhint="search" autocomplete="off"><button id="go">Go</button></div>
+            <div id="warn" hidden></div>
+            <div class="tabs" id="tabs"></div>
+            <div id="list"></div>
+            <div class="foot"><button id="swap">Swap screens</button><button id="sim">Simulate dual</button><button id="keyb">API key</button></div>
+           </div>
+          </div>
+          <dialog id="kd"><div>YouTube Data API v3 key (stored on this device only)</div><input id="ki" autocomplete="off"><div class="kb"><button id="kc">Cancel</button><button id="ks" class="on">Save</button></div></dialog>
+          <script src="https://www.youtube.com/iframe_api"></script>
+          <script>
+          const $=s=>document.querySelector(s);
+          const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+          let key=ls.get('key',''),queue=ls.get('queue',[]),hist=ls.get('hist',[]),cur=null,tab='search',results=[],det={},player,ready=false;
+          const tabsEl=$('#tabs'),list=$('#list');
+          const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+          const parseId=s=>{s=s.trim();const m=s.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/);return m?m[1]:/^[\w-]{11}$/.test(s)?s:null};
+          async function api(path,p){
+           const r=await fetch('https://www.googleapis.com/youtube/v3/'+path+'?'+new URLSearchParams({...p,key}));
+           const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);return j}
+          window.onYouTubeIframeAPIReady=()=>{player=new YT.Player('player',{host:'https://www.youtube-nocookie.com',playerVars:{autoplay:1,rel:0,playsinline:1,fs:0},
+           events:{onReady:()=>{ready=true;if(cur)player.loadVideoById(cur.id)},onStateChange:e=>{if(e.data===0)next()}}})};
+          function play(it){
+           cur=it;$('#ph').hidden=true;
+           hist=[it,...hist.filter(h=>h.id!==it.id)].slice(0,50);ls.set('hist',hist);
+           if(ready)player.loadVideoById(it.id);
+           if(tab==='details')loadDetails();else render()}
+          function next(){const n=queue.shift();ls.set('queue',queue);if(n)play(n);else render()}
+          async function search(q){
+           const id=parseId(q);if(id)return play({id,title:'Video '+id,ch:''});
+           if(!key){tab='search';results=[];render();list.prepend(el('div','msg','Search needs a YouTube Data API v3 key (API key button). Pasting a link works without one.'));return}
+           tab='search';list.replaceChildren(el('div','msg','Searching...'));
+           try{const j=await api('search',{part:'snippet',type:'video',maxResults:25,q});
+            results=j.items.map(i=>({id:i.id.videoId,title:i.snippet.title,ch:i.snippet.channelTitle}));render()}
+           catch(e){list.replaceChildren(el('div','msg','Error: '+e.message))}}
+          async function loadDetails(){
+           if(!cur)return render();
+           if(!key||det.id===cur.id)return render();
+           det={id:cur.id,desc:'Loading...',comments:[]};render();
+           try{const v=await api('videos',{part:'snippet',id:cur.id});const s=v.items[0]?.snippet;
+            if(s){cur.title=s.title;cur.ch=s.channelTitle}det.desc=s?.description||''}catch(e){det.desc=e.message}
+           try{const c=await api('commentThreads',{part:'snippet',videoId:cur.id,maxResults:20,order:'relevance',textFormat:'plainText'});
+            det.comments=c.items.map(x=>x.snippet.topLevelComment.snippet)}catch{det.comments=[]}
+           if(tab==='details')render()}
+          function row(it,i){
+           const r=el('div','row'),im=el('img');im.src='https://i.ytimg.com/vi/'+it.id+'/mqdefault.jpg';im.alt='';im.loading='lazy';
+           const m=el('div','meta');m.append(el('div','t',it.title),el('div','c',it.ch));
+           const b=el('button',null,tab==='queue'?'Remove':'+ Queue');
+           b.onclick=e=>{e.stopPropagation();
+            if(tab==='queue'){queue.splice(i,1)}else if(!queue.some(q=>q.id===it.id)){queue.push(it)}
+            ls.set('queue',queue);render()};
+           r.onclick=()=>{if(tab==='queue'){queue.splice(i,1);ls.set('queue',queue)}play(it)};
+           r.append(im,m,b);return r}
+          function render(){
+           tabsEl.replaceChildren();
+           for(const [k,l] of [['search','Search'],['details','Details'],['queue','Queue ('+queue.length+')'],['hist','History']]){
+            const b=el('button',k===tab?'on':'',l);b.onclick=()=>{tab=k;k==='details'?loadDetails():render()};tabsEl.append(b)}
+           list.replaceChildren();
+           if(tab==='details'){
+            if(!cur)return list.append(el('div','msg','Nothing playing.'));
+            list.append(el('h3',null,cur.title),el('div','c',cur.ch));
+            if(!key)return list.append(el('div','msg','Details and comments need an API key.'));
+            list.append(el('p','desc',(det.desc||'').slice(0,1500)));
+            det.comments?.forEach(c=>{const d=el('div','cm');d.append(el('b',null,c.authorDisplayName),el('div',null,c.textDisplay));list.append(d)});return}
+           const items=tab==='search'?results:tab==='queue'?queue:hist;
+           if(!items.length)list.append(el('div','msg',tab==='search'?'No results yet.':tab==='queue'?'Queue is empty. The next item plays when a video ends.':'No history yet.'));
+           items.forEach((it,i)=>list.append(row(it,i)))}
+          $('#go').onclick=()=>{const v=$('#q').value.trim();if(v)search(v)};
+          $('#q').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
+          $('#swap').onclick=()=>$('#app').classList.toggle('swap');
+          $('#sim').onclick=()=>$('#app').classList.toggle('sim');
+          $('#keyb').onclick=()=>{$('#ki').value=key;$('#kd').showModal()};
+          $('#kc').onclick=()=>$('#kd').close();
+          $('#ks').onclick=()=>{key=$('#ki').value.trim();ls.set('key',key);$('#kd').close()};
+          window.setFold=f=>{const a=$('#app');a.classList.remove('nf-v','nf-h');if(!f)return;const v=f.o==='v';
+           a.style.setProperty('--a',(v?f.l:f.t)+'px');a.style.setProperty('--g',(v?f.r-f.l:f.b-f.t)+'px');a.classList.add(v?'nf-v':'nf-h')};
+          if(!/^https?:$/.test(location.protocol)){const w=$('#warn');w.hidden=false;w.textContent='Opened as a local file: YouTube refuses playback (error 153). Host this page over https, e.g. GitHub Pages, or use the APK.'}
+          render();
+          </script>
+          </body></html>
+          __END__
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: duotube-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
